@@ -94,6 +94,11 @@ input[type=email],input[type=password],input[type=text]{
 .pumpgrid{margin-top:6px}
 .pumprow{display:flex;align-items:center;gap:6px;padding:6px 0}
 .pumprow .plbl{width:96px;font-size:14px;color:var(--hint)}
+.bars{display:flex;gap:3px;align-items:flex-end;height:18px}
+.bars i{width:7px;background:var(--sec);border-radius:2px;display:block}
+.bars i.on{background:var(--ok)}
+.bars i.on.low{background:var(--bad)}
+.bars i.on.mid{background:var(--warn)}
 .tabs{
   position:fixed;left:0;right:0;bottom:0;display:flex;
   background:var(--card);border-top:1px solid rgba(128,128,128,.2);
@@ -174,7 +179,7 @@ body.haspending{padding-bottom:186px}
   <h1>🌱 Автополив</h1>
   <span class="badge ok" id="syncBadge">…</span>
 </div>
-<div class="note">Изменения копятся и уходят в Firebase кнопкой «Сохранить». Плата заберёт их при ближайшем пробуждении (раз в час или сразу в /debug). Статус устройства — на вкладке «Система».</div>
+<div class="note">Плата работает только внутри активного окна (например 8–21): ночью она спит и не просыпается. Изменения копятся и уходят в Firebase кнопкой «Сохранить» — плата заберёт их при ближайшем пробуждении. Состояние устройств — на вкладке «Система».</div>
 
 <div id="secDev" class="section">
   <div class="chips" id="devChips"></div>
@@ -183,40 +188,48 @@ body.haspending{padding-bottom:186px}
 
 <div id="secWater" class="section">
   <div class="card">
-    <h2>💧 Полив</h2>
+    <h2>💧 Ручной полив</h2>
     <div class="wrow">
       <button class="wbtn big water" data-act="wa">💧 Полить всех</button>
       <button class="wbtn big" data-act="wo">⏹ Стоп</button>
     </div>
     <div class="row" style="margin-top:8px">
-      <span class="lbl">Время полива<small>для кнопок полива ниже</small></span>
+      <span class="lbl">Время полива<small>для кнопок полива; 0 = по настройкам мл платы</small></span>
       <span class="stepper">
         <button data-act="tsbump" data-dir="-1">−</button>
-        <span class="val" id="tsVal">30с</span>
+        <span class="val" id="tsVal">0</span>
         <button data-act="tsbump" data-dir="1">+</button>
       </span>
     </div>
   </div>
   <div class="card">
-    <h2>Помпы по устройствам</h2>
+    <h2>Полив по устройствам</h2>
     <div class="pumpgrid" id="pumpGrid"></div>
-    <div class="note" style="margin:8px 0 0">🏠 — главная плата (по одной помпе), 📱1..3 — узлы (все помпы узла сразу, по ESP-NOW). Кнопка уйдёт плате в /cmd и сработает при пробуждении.</div>
+    <div class="note" style="margin:8px 0 0">🏠 — главная плата, 📱1..3 — узлы (по ESP-NOW). Кнопка уйдёт плате в /cmd и сработает при пробуждении. Время — как выше (0 = объём из настроек этого устройства).</div>
   </div>
 </div>
 
 <div id="secSys" class="section">
   <div class="card">
-    <h2>⚙️ Система</h2>
+    <h2>📡 Состояние устройств</h2>
+    <div id="statusBox"><div class="note" style="margin:0">Нет данных — плата ещё не соединялась.</div></div>
+  </div>
+  <div class="card">
+    <h2>Аккаунт</h2>
+    <div class="note" style="margin:0 0 10px" id="userLine">…</div>
+    <button class="wbtn" id="btnLogout" style="width:100%">Выйти</button>
+  </div>
+</div>
+
+<div id="secDebug" class="section">
+  <div class="card">
+    <h2>🛠 Разработчик</h2>
     <div class="row">
-      <span class="lbl">Режим</span>
-      <span class="seg" id="sysMode"></span>
+      <span class="lbl">Отладка<small>ВКЛ — плата НЕ спит, команды срабатывают за ~1 мин</small></span>
+      <span class="seg" id="dbgSeg"></span>
     </div>
     <div class="row">
-      <span class="lbl">Отладка<small>ВКЛ — плата не спит, кнопки срабатывают за ~1 мин</small></span>
-      <span class="seg" id="sysDbg"></span>
-    </div>
-    <div class="row">
-      <span class="lbl">Сон<small>интервал пробуждения, мин</small></span>
+      <span class="lbl">Интервал сна<small>резерв, если время не синхронизировалось; мин</small></span>
       <span class="stepper">
         <button data-act="slbump" data-dir="-1">−</button>
         <span class="val" id="slVal">60</span>
@@ -225,13 +238,9 @@ body.haspending{padding-bottom:186px}
     </div>
   </div>
   <div class="card">
-    <h2>📡 Состояние платы</h2>
-    <div id="statusBox"><div class="note" style="margin:0">Нет данных — плата ещё не соединялась.</div></div>
-  </div>
-  <div class="card">
-    <h2>Аккаунт</h2>
-    <div class="note" style="margin:0 0 10px" id="userLine">…</div>
-    <button class="wbtn" id="btnLogout" style="width:100%">Выйти</button>
+    <h2>Калибровка потока</h2>
+    <div class="pumpgrid" id="calibGrid"></div>
+    <div class="note" style="margin:8px 0 0">Сколько миллилитров выдаёт помпа за секунду. Определи empirически: полей N секунд в мерный стакан и пересчитай. Шаг — 0.10 мл/с.</div>
   </div>
 </div>
 
@@ -243,14 +252,14 @@ body.haspending{padding-bottom:186px}
 <div class="tabs">
   <button data-act="tab" data-t="dev" id="tabDev"><span class="ic">🌱</span>Поливки</button>
   <button data-act="tab" data-t="water" id="tabWater"><span class="ic">💧</span>Полив</button>
-  <button data-act="tab" data-t="sys" id="tabSys"><span class="ic">⚙️</span>Система</button>
+  <button data-act="tab" data-t="sys" id="tabSys"><span class="ic">📡</span>Система</button>
+  <button data-act="tab" data-t="debug" id="tabDebug"><span class="ic">🛠</span>Ещё</button>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-// ================= КОНФИГ FIREBASE — ЗАМЕНИ НА СВОЙ ПРОЕКТ =================
-// Консоль Firebase → Настройки проекта → Общие → приложения Web / ключи API
+// ================= КОНФИГ FIREBASE =================
 var FB_CONFIG = {
   apiKey: "AIzaSyBAECSBK3sI6TueMwCD65eIvWW7BXaV_ps",
   authDomain: "waterplan-fef5d.firebaseapp.com",
@@ -268,12 +277,15 @@ var auth = firebase.auth();
 var db = firebase.database();
 
 // ---------- состояние ----------
-var LIMITS = { p:[1,3,1], s:[1,2,1], v:[0,100,5], t:[1,60,5], w:[0,23,1], e:[0,23,1], h:[0,72,1] };
-var DEF_SLOT = { p:1, s:1, v:40, t:30, w:8, e:23, h:0, m:1 };
+// Поля устройства: a/b — окно с/до часа, n — поливов в день, L — мл за полив,
+// v — порог влажности % (0=всегда), m — 0 по датчику / 1 по интервалу,
+// c — калибровка потока (мл/с ×100, раздел «Ещё»).
+var LIMITS = { a:[0,23,1], b:[0,23,1], n:[1,8,1], L:[1,5000,25], v:[0,100,5], c:[10,1000,10], t:[1,900,10] };
+var DEF_SLOT = { a:8, b:21, n:2, L:250, v:40, m:0, c:100 };
 function defState(){
   return { slots:[ JSON.parse(JSON.stringify(DEF_SLOT)), JSON.parse(JSON.stringify(DEF_SLOT)),
                    JSON.parse(JSON.stringify(DEF_SLOT)), JSON.parse(JSON.stringify(DEF_SLOT)) ],
-           ts:30, sl:60, dbg:false };
+           ts:0, sl:60, dbg:false };
 }
 var S = defState();        // зеркало настроек (то, что показываем и правим)
 var RVer = 0;              // version в Firebase
@@ -302,23 +314,37 @@ function clampL(f, val){
 }
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
 
+// Время поливов как в прошивке: середины N равных подинтервалов окна.
+function slotTimes(d){
+  var a = d.a, b = d.b;
+  if (a === b) a = 0;                                  // окно «через сутки»
+  var lenH = (b > a) ? (b - a) : (24 - a + b);
+  var out = [];
+  for (var k = 0; k < d.n; k++){
+    var hourD = a + lenH * (2.0 * k + 1.0) / (2.0 * d.n);
+    var hh = Math.floor(hourD), mm = Math.round((hourD - hh) * 60);
+    if (mm === 60){ mm = 0; hh++; }
+    hh = ((hh % 24) + 24) % 24;
+    out.push((hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm);
+  }
+  return out.join(", ");
+}
+
 // ---------- сериализация состояния в токены (формат прошивки) ----------
 function tokensFromState(){
   var arr = [];
-  arr.push("ts=" + S.ts);
   arr.push("sl=" + S.sl);
   arr.push("g=" + (S.dbg ? 1 : 0));
-  arr.push("m=" + (S.slots[0].m ? 1 : 0));          // режим главной платы
+  arr.push("ts=" + S.ts);   // плата токен игнорирует, страница читает обратно
   for (var slot = 0; slot < 4; slot++){
     var d = S.slots[slot];
-    arr.push(slot + "p=" + d.p);
-    arr.push(slot + "s=" + d.s);
+    arr.push(slot + "a=" + d.a);
+    arr.push(slot + "b=" + d.b);
+    arr.push(slot + "n=" + d.n);
+    arr.push(slot + "L=" + d.L);
     arr.push(slot + "v=" + d.v);
-    arr.push(slot + "t=" + d.t);
-    arr.push(slot + "w=" + d.w);
-    arr.push(slot + "e=" + d.e);
-    arr.push(slot + "h=" + d.h);
-    if (slot > 0) arr.push(slot + "m=" + (d.m ? 1 : 0));
+    arr.push(slot + "c=" + d.c);
+    arr.push(slot + "m=" + (d.m ? 1 : 0));
   }
   return arr;
 }
@@ -330,10 +356,9 @@ function applyTokens(st, arr){
     if (eq <= 0) continue;
     var key = tok.substring(0, eq);
     var val = parseInt(tok.substring(eq + 1), 10);
-    if (key === "ts") st.ts = clampL("t", val);
-    else if (key === "sl") st.sl = Math.max(1, Math.min(1440, val));
-    else if (key === "m") st.slots[0].m = (val !== 0) ? 1 : 0;
+    if (key === "sl") st.sl = Math.max(1, Math.min(1440, val));
     else if (key === "g") st.dbg = (val !== 0);
+    else if (key === "ts") st.ts = Math.max(0, Math.min(900, val));
     else if (key.length === 2 && key[0] >= "0" && key[0] <= "3"){
       var slot = parseInt(key[0], 10), f = key[1];
       if (f === "m") st.slots[slot].m = (val !== 0) ? 1 : 0;
@@ -377,7 +402,6 @@ function updateSavebar(){
   var bar = document.getElementById("savebar");
   bar.className = dirty ? "show" : "";
   document.body.className = dirty ? "haspending" : "";
-  document.getElementById("btnSave").textContent = dirty ? "💾 Сохранить" : "💾 Сохранить";
 }
 function updateBadge(){
   var b = document.getElementById("syncBadge");
@@ -397,11 +421,7 @@ function updateBadge(){
 
 // ---------- правки ----------
 function setField(slot, f, val){
-  val = clampL(f, val);
-  S.slots[slot][f] = val;
-  if (slot === 0 && f === "t") S.ts = val;
-  // аппаратное ограничение: при 2+ помпах GPIO4 занят помпой, датчик остаётся 1
-  if (f === "p" && val >= 2 && S.slots[slot].s === 2) S.slots[slot].s = 1;
+  S.slots[slot][f] = clampL(f, val);
   if (!P.pre) P.pre = clone(S);
   markDirty(); render();
 }
@@ -423,77 +443,50 @@ function renderChips(){
   }
   document.getElementById("devChips").innerHTML = h;
 }
-function stepperHtml(f, val, unit){
+function stepperHtml(f, val, unit, slot){
   return '<span class="stepper">' +
-    '<button data-act="bump" data-f="' + f + '" data-dir="-1">−</button>' +
+    '<button data-act="bump" data-f="' + f + '" data-dir="-1"' + (slot != null ? ' data-slot="' + slot + '"' : "") + '>−</button>' +
     '<span class="val">' + val + (unit || "") + "</span>" +
-    '<button data-act="bump" data-f="' + f + '" data-dir="1">+</button></span>';
+    '<button data-act="bump" data-f="' + f + '" data-dir="1"' + (slot != null ? ' data-slot="' + slot + '"' : "") + '>+</button></span>';
 }
 function renderDevFields(){
   var d = S.slots[curSlot];
   var h = "";
-  h += '<h2>' + DEV_NAMES[curSlot] + " — настройки</h2>";
-  h += '<div class="row"><span class="lbl">Помпы</span>' + stepperHtml("p", d.p) + "</div>";
-  h += '<div class="row"><span class="lbl">Датчики влажности</span>' + stepperHtml("s", d.s) + "</div>";
-  h += '<div class="row"><span class="lbl">Порог полива<small>авто ниже этого %</small></span>' +
-       '<span style="display:flex;align-items:center;gap:8px"><input type="range" min="0" max="100" step="5" value="' + d.v + '" data-act="vslide">' +
-       '<span class="val" style="min-width:44px">' + d.v + "%</span></span></div>";
-  h += '<div class="row"><span class="lbl">Время полива</span>' + stepperHtml("t", d.t, "с") + "</div>";
-  h += '<div class="row"><span class="lbl">Окно с часа</span>' + stepperHtml("w", d.w) + "</div>";
-  h += '<div class="row"><span class="lbl">Окно до часа</span>' + stepperHtml("e", d.e) + "</div>";
-  h += '<div class="row"><span class="lbl">Everyh<small>' + (d.h > 0 ? "каждые " + d.h + " ч" : "выключено") + "</small></span>" + stepperHtml("h", d.h) + "</div>";
+  h += '<h2>' + DEV_NAMES[curSlot] + " — расписание</h2>";
+  h += '<div class="row"><span class="lbl">Активное окно<small>плата работает только в это время</small></span>' +
+       '<span style="display:flex;align-items:center;gap:6px">' + stepperHtml("a", d.a, "", curSlot).replace("</span>", " ч</span>") +
+       " — " + stepperHtml("b", d.b, "", curSlot) + "</span></div>";
+  h += '<div class="row"><span class="lbl">Поливов в день</span>' + stepperHtml("n", d.n, "", curSlot) + "</div>";
+  h += '<div class="row"><span class="lbl">Объём за полив</span>' + stepperHtml("L", d.L, " мл", curSlot) + "</div>";
   h += '<div class="row"><span class="lbl">Режим</span><span class="seg">' +
-       '<button class="' + (d.m ? "on" : "") + '" data-act="mode" data-v="1">АВТО</button>' +
-       '<button class="' + (!d.m ? "on" : "") + '" data-act="mode" data-v="0">РУЧН</button></span></div>';
-  if (curSlot > 0) h += '<div class="note" style="margin:10px 0 0">Изменения уйдут узлу по ESP-NOW при пробуждении главной платы.</div>';
+       '<button class="' + (d.m ? "" : "on") + '" data-act="mode" data-v="0">По датчику</button>' +
+       '<button class="' + (d.m ? "on" : "") + '" data-act="mode" data-v="1">По интервалу</button></span></div>';
+  if (!d.m){
+    h += '<div class="row"><span class="lbl">Порог влажности<small>поливать, когда ниже этого % (0 = всегда)</small></span>' +
+         '<span style="display:flex;align-items:center;gap:8px"><input type="range" min="0" max="100" step="5" value="' + d.v + '" data-act="vslide">' +
+         '<span class="val" style="min-width:44px">' + d.v + "%</span></span></div>";
+  }
+  h += '<div class="note" style="margin:10px 0 0">≈ Время поливов: <b>' + slotTimes(d) + "</b> (середина каждого равного интервала окна).</div>";
+  if (curSlot > 0) h += '<div class="note" style="margin:6px 0 0">Изменения уйдут узлу по ESP-NOW при пробуждении главной платы.</div>';
   document.getElementById("devFields").innerHTML = h;
 }
 function renderWater(){
-  document.getElementById("tsVal").textContent = S.ts + "с";
+  document.getElementById("tsVal").textContent = S.ts > 0 ? S.ts + "с" : "авто";
   var h = "";
   for (var n = 0; n < 4; n++){
-    var maxP = S.slots[n].p;
     h += '<div class="pumprow"><span class="plbl">' + DEV_NAMES[n] + "</span>";
-    for (var k = 1; k <= 3; k++){
-      h += '<button class="wbtn" data-act="pump" data-n="' + n + '" data-k="' + k + '"' +
-           (k <= maxP ? "" : " disabled") + ">P" + k + "</button>";
-    }
+    h += '<button class="wbtn" data-act="pump" data-n="' + n + '">💧 Полить</button>';
     h += "</div>";
   }
   document.getElementById("pumpGrid").innerHTML = h;
 }
-function renderSys(){
-  var m = S.slots[0].m;
-  document.getElementById("sysMode").innerHTML =
-    '<button class="' + (m ? "on" : "") + '" data-act="sysmode" data-v="1">АВТО</button>' +
-    '<button class="' + (!m ? "on" : "") + '" data-act="sysmode" data-v="0">РУЧН</button>';
-  document.getElementById("sysDbg").innerHTML =
-    '<button class="' + (S.dbg ? "on" : "") + '" data-act="dbg" data-v="1">ВКЛ</button>' +
-    '<button class="' + (!S.dbg ? "on" : "") + '" data-act="dbg" data-v="0">выкл</button>';
-  document.getElementById("slVal").textContent = S.sl;
-}
-function renderTabs(){
-  document.getElementById("tabDev").className = curTab === "dev" ? "on" : "";
-  document.getElementById("tabWater").className = curTab === "water" ? "on" : "";
-  document.getElementById("tabSys").className = curTab === "sys" ? "on" : "";
-  document.getElementById("secDev").className = "section" + (curTab === "dev" ? " on" : "");
-  document.getElementById("secWater").className = "section" + (curTab === "water" ? " on" : "");
-  document.getElementById("secSys").className = "section" + (curTab === "sys" ? " on" : "");
-}
-function render(){
-  renderTabs();
-  if (curTab === "dev"){ renderChips(); renderDevFields(); }
-  else if (curTab === "water") renderWater();
-  else renderSys();
-}
-
-// ---------- статус из /status ----------
-var lastStatus = null;
-function fmtTime(ms){
-  if (!ms) return "—";
-  var d = new Date(ms);
-  function p(x){ return (x < 10 ? "0" : "") + x; }
-  return p(d.getDate()) + "." + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+function batBars(pct){
+  // 5 делений заряда
+  var h = '<span class="bars">';
+  var lit = Math.round((pct || 0) / 20);
+  var cls = pct < 20 ? "low" : (pct < 50 ? "mid" : "");
+  for (var i = 1; i <= 5; i++) h += '<i class="' + (i <= lit ? "on " + cls : "") + '" style="height:' + (6 + i * 2.4) + 'px"></i>';
+  return h + "</span>";
 }
 function renderStatus(){
   var box = document.getElementById("statusBox");
@@ -505,25 +498,63 @@ function renderStatus(){
   }
   line("На связи", fmtTime(st.lastSeen), st.lastSeen && (Date.now() - st.lastSeen < 3 * 3600 * 1000) ? "ok" : "warn");
   line("Применила версию", "v" + (st.appliedVersion || 0), (st.appliedVersion === RVer && !dirty) ? "ok" : "warn");
-  if (typeof st.bat === "number") line("Батарея", st.bat + "%", st.bat < 20 ? "bad" : "");
-  if (Array.isArray(st.sens)){
-    var s = [];
-    for (var i = 0; i < st.sens.length; i++) s.push(st.sens[i] + "%");
-    line("Влажность 🏠", s.join(", "));
-  }
+  if (typeof st.bat === "number")
+    line("🏠 Батарея", batBars(st.bat) + " " + st.bat + "%", st.bat < 20 ? "bad" : "");
+  if (typeof st.moist === "number") line("🏠 Влажность", st.moist + "%");
   if (st.nodes){
     for (var n = 1; n <= 3; n++){
       var nd = st.nodes[n] || st.nodes[String(n)];
       if (!nd) continue;
       if (!nd.seen){ line(DEV_NAMES[n], "не отвечает", "warn"); continue; }
-      var ss = [];
-      if (Array.isArray(nd.sens)) for (var j = 0; j < nd.sens.length; j++) ss.push(nd.sens[j] + "%");
-      line(DEV_NAMES[n], (ss.length ? ss.join(", ") : "—") + (typeof nd.bat === "number" ? " · " + nd.bat + "%" : ""),
-           typeof nd.bat === "number" && nd.bat < 20 ? "bad" : "");
+      var s = "";
+      if (typeof nd.bat === "number") s += batBars(nd.bat) + " " + nd.bat + "% · ";
+      if (typeof nd.moist === "number") s += "💧 " + nd.moist + "%";
+      line(DEV_NAMES[n], s, typeof nd.bat === "number" && nd.bat < 20 ? "bad" : "");
     }
   }
+  if (st.lastWater) line("Последний полив", fmtTime(st.lastWater * 1000));
   if (st.errCount > 0) line("Ошибок Firebase", st.errCount + (st.err ? " · " + esc(st.err) : ""), "bad");
   box.innerHTML = h;
+}
+function renderDebug(){
+  document.getElementById("dbgSeg").innerHTML =
+    '<button class="' + (S.dbg ? "on" : "") + '" data-act="dbg" data-v="1">ВКЛ</button>' +
+    '<button class="' + (!S.dbg ? "on" : "") + '" data-act="dbg" data-v="0">выкл</button>';
+  document.getElementById("slVal").textContent = S.sl;
+  var h = "";
+  for (var n = 0; n < 4; n++){
+    var c = S.slots[n].c;
+    h += '<div class="pumprow"><span class="plbl">' + DEV_NAMES[n] + "</span>";
+    h += stepperHtml("c", (c / 100).toFixed(2), " мл/с", n);
+    h += "</div>";
+  }
+  document.getElementById("calibGrid").innerHTML = h;
+}
+function renderTabs(){
+  document.getElementById("tabDev").className = curTab === "dev" ? "on" : "";
+  document.getElementById("tabWater").className = curTab === "water" ? "on" : "";
+  document.getElementById("tabSys").className = curTab === "sys" ? "on" : "";
+  document.getElementById("tabDebug").className = curTab === "debug" ? "on" : "";
+  document.getElementById("secDev").className = "section" + (curTab === "dev" ? " on" : "");
+  document.getElementById("secWater").className = "section" + (curTab === "water" ? " on" : "");
+  document.getElementById("secSys").className = "section" + (curTab === "sys" ? " on" : "");
+  document.getElementById("secDebug").className = "section" + (curTab === "debug" ? " on" : "");
+}
+function render(){
+  renderTabs();
+  if (curTab === "dev"){ renderChips(); renderDevFields(); }
+  else if (curTab === "water") renderWater();
+  else if (curTab === "sys") renderStatus();
+  else renderDebug();
+}
+
+// ---------- статус из /status ----------
+var lastStatus = null;
+function fmtTime(ms){
+  if (!ms) return "—";
+  var d = new Date(ms);
+  function p(x){ return (x < 10 ? "0" : "") + x; }
+  return p(d.getDate()) + "." + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
 }
 
 // ---------- события ----------
@@ -593,13 +624,15 @@ document.body.addEventListener("click", function(ev){
   else if (act === "bump"){
     var f = el.getAttribute("data-f");
     var dir = parseInt(el.getAttribute("data-dir"), 10);
-    setField(curSlot, f, S.slots[curSlot][f] + dir * LIMITS[f][2]);
+    var slot = el.hasAttribute("data-slot") ? parseInt(el.getAttribute("data-slot"), 10) : curSlot;
+    S.slots[slot][f] = clampL(f, S.slots[slot][f] + dir * LIMITS[f][2]);
+    if (!P.pre) P.pre = clone(S);
+    markDirty(); render();
   }
   else if (act === "mode"){ setMode(curSlot, parseInt(el.getAttribute("data-v"), 10)); }
   else if (act === "tsbump"){
     var dir2 = parseInt(el.getAttribute("data-dir"), 10);
-    var nv = clampL("t", S.ts + dir2 * 10);
-    S.ts = nv; S.slots[0].t = nv;
+    S.ts = clampL("t", S.ts + dir2 * 10);
     if (!P.pre) P.pre = clone(S);
     markDirty(); render();
   }
@@ -611,20 +644,13 @@ document.body.addEventListener("click", function(ev){
   }
   // Действия полива: уходят в /cmd СРАЗУ (настройки можно не сохранять)
   else if (act === "wa"){
-    var mask = 0x07;                                   // узлы 1..3
-    for (var k = 0; k < S.slots[0].p; k++) mask |= (16 << k);  // помпы главной
-    sendCmd(mask, "💧 Полив " + S.ts + "с — отправлено");
+    sendCmd(0x17, "💧 Полив всех — отправлено");            // 16=главная, 1/2/4=узлы
   }
   else if (act === "wo"){ sendCmd(8, "⏹ Стоп — отправлено"); }
   else if (act === "pump"){
     var n = parseInt(el.getAttribute("data-n"), 10);
-    var k2 = parseInt(el.getAttribute("data-k"), 10);
-    var m2 = (n === 0) ? (16 << (k2 - 1)) : (1 << (n - 1));
-    sendCmd(m2, (n === 0 ? "P" : "Узел " + n + " P1-" + S.slots[n].p) + " — отправлено (" + S.ts + "с)");
-  }
-  else if (act === "sysmode"){
-    var v1 = parseInt(el.getAttribute("data-v"), 10);
-    setMode(0, v1);
+    var m2 = (n === 0) ? 16 : (1 << (n - 1));
+    sendCmd(m2, DEV_NAMES[n] + " — отправлено" + (S.ts > 0 ? " (" + S.ts + "с)" : " (объём из настроек)"));
   }
   else if (act === "dbg"){
     var v2 = parseInt(el.getAttribute("data-v"), 10) ? 1 : 0;
