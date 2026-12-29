@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#141414">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Автополив</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+:root{
+  --bg: var(--tg-theme-bg-color, #141414);
+  --text: var(--tg-theme-text-color, #eeeeee);
+  --hint: var(--tg-theme-hint-color, #8b98a5);
+  --link: var(--tg-theme-link-color, #4fc3f7);
+  --btn: var(--tg-theme-button-color, #4fc3f7);
+  --btn-text: var(--tg-theme-button-text-color, #08131a);
+  --card: var(--tg-theme-secondary-bg-color, #1f1f1f);
+  --sec: var(--tg-theme-secondary-bg-color, #262626);
+  --ok: #4caf50;
+  --warn: #ffb74d;
+  --bad: #ef5350;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg);color:var(--text);
+  padding:12px 12px 132px;font-size:16px;
+}
+.header{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.header h1{font-size:19px;font-weight:700}
+.badge{font-size:11px;padding:3px 10px;border-radius:10px;font-weight:600}
+.badge.wait{background:var(--warn);color:#000}
+.badge.ok{background:var(--ok);color:#fff}
+.badge.err{background:var(--bad);color:#fff}
+.note{font-size:12px;color:var(--hint);margin-bottom:12px;line-height:1.35}
+.chips{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.chip{
+  flex:0 0 auto;padding:8px 14px;border-radius:18px;border:1px solid #333;
+  background:var(--card);color:var(--text);font-size:14px;cursor:pointer;white-space:nowrap;
+}
+.chip.on{background:var(--btn);color:var(--btn-text);border-color:var(--btn);font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;color:var(--link);margin-bottom:10px;font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(128,128,128,.15);gap:8px}
+.row:last-child{border-bottom:none}
+.row .lbl{font-size:15px}
+.row .lbl small{display:block;font-size:12px;color:var(--hint)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{
+  width:40px;height:40px;border-radius:10px;border:none;background:var(--sec);
+  color:var(--text);font-size:22px;line-height:1;cursor:pointer;
+}
+.stepper button:active{background:var(--btn);color:var(--btn-text)}
+.stepper .val{min-width:56px;text-align:center;font-size:17px;font-weight:600}
+.seg{display:flex;background:var(--sec);border-radius:10px;padding:3px}
+.seg button{
+  border:none;background:transparent;color:var(--hint);font-size:14px;
+  padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;
+}
+.seg button.on{background:var(--btn);color:var(--btn-text)}
+input[type=range]{width:150px;accent-color:var(--btn)}
+input[type=email],input[type=password],input[type=text]{
+  width:100%;padding:12px;border-radius:10px;border:1px solid #333;
+  background:var(--sec);color:var(--text);font-size:16px;margin-bottom:10px;
+}
+.wrow{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.wbtn{
+  padding:10px 14px;border-radius:10px;border:none;background:var(--sec);
+  color:var(--text);font-size:15px;cursor:pointer;min-width:48px;
+}
+.wbtn:active{background:var(--btn);color:var(--btn-text)}
+.wbtn:disabled{opacity:.3}
+.wbtn.big{flex:1;padding:14px;font-size:16px;font-weight:700}
+.wbtn.water{background:var(--btn);color:var(--btn-text)}
+.pumpgrid{margin-top:6px}
+.pumprow{display:flex;align-items:center;gap:6px;padding:6px 0}
+.pumprow .plbl{width:96px;font-size:14px;color:var(--hint)}
+.tabs{
+  position:fixed;left:0;right:0;bottom:0;display:flex;
+  background:var(--card);border-top:1px solid rgba(128,128,128,.2);
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30;
+}
+.tabs button{
+  flex:1;border:none;background:transparent;color:var(--hint);
+  font-size:11px;cursor:pointer;padding:4px 0;border-radius:8px;
+}
+.tabs button .ic{display:block;font-size:22px;margin-bottom:2px}
+.tabs button.on{color:var(--link)}
+#savebar{
+  position:fixed;left:0;right:0;bottom:58px;display:none;gap:8px;
+  background:var(--card);border-top:1px solid rgba(128,128,128,.2);
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:40;
+}
+#savebar.show{display:flex}
+#savebar button{
+  flex:1;border:none;border-radius:10px;padding:12px;font-size:15px;
+  font-weight:700;cursor:pointer;
+}
+#btnSave{background:var(--btn);color:var(--btn-text)}
+#btnSave:active{opacity:.8}
+#btnDiscard{flex:0 0 110px;background:var(--sec);color:var(--text)}
+body.haspending{padding-bottom:186px}
+#toast{
+  position:fixed;top:10px;left:50%;transform:translateX(-50%);
+  background:var(--btn);color:var(--btn-text);padding:8px 16px;border-radius:16px;
+  font-size:13px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;
+  max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:50;
+}
+#toast.show{opacity:1}
+.section{display:none}
+.section.on{display:block}
+/* Экран входа */
+#loginScreen{
+  position:fixed;inset:0;background:var(--bg);z-index:60;
+  display:flex;align-items:center;justify-content:center;padding:20px;
+}
+#loginScreen.hide{display:none}
+#loginBox{width:100%;max-width:360px;background:var(--card);border-radius:16px;padding:22px}
+#loginBox h1{font-size:20px;margin-bottom:6px}
+#loginBox .note{margin-bottom:14px}
+#btnLogin{
+  width:100%;padding:13px;border:none;border-radius:10px;background:var(--btn);
+  color:var(--btn-text);font-size:16px;font-weight:700;cursor:pointer;
+}
+#loginErr{color:var(--bad);font-size:13px;margin-top:10px;display:none;white-space:pre-wrap}
+.st-line{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;border-bottom:1px solid rgba(128,128,128,.12)}
+.st-line:last-child{border-bottom:none}
+.st-line .k{color:var(--hint)}
+.st-line .v{font-weight:600;text-align:right;max-width:60%;overflow-wrap:anywhere}
+.v.ok{color:var(--ok)} .v.bad{color:var(--bad)} .v.warn{color:var(--warn)}
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div id="loginBox">
+    <h1>🌱 Автополив</h1>
+    <div class="note">Вход по email и паролю (аккаунт Firebase Auth).</div>
+    <input type="email" id="inEmail" placeholder="email" autocomplete="username">
+    <input type="password" id="inPass" placeholder="пароль" autocomplete="current-password">
+    <button id="btnLogin">Войти</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
+
+<div class="header">
+  <h1>🌱 Автополив</h1>
+  <span class="badge ok" id="syncBadge">…</span>
+</div>
+<div class="note">Изменения копятся и уходят в Firebase кнопкой «Сохранить». Плата заберёт их при ближайшем пробуждении (раз в час или сразу в /debug). Статус устройства — на вкладке «Система».</div>
+
+<div id="secDev" class="section">
+  <div class="chips" id="devChips"></div>
+  <div class="card" id="devFields"></div>
+</div>
+
+<div id="secWater" class="section">
+  <div class="card">
+    <h2>💧 Полив</h2>
+    <div class="wrow">
+      <button class="wbtn big water" data-act="wa">💧 Полить всех</button>
+      <button class="wbtn big" data-act="wo">⏹ Стоп</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="lbl">Время полива<small>для кнопок полива ниже</small></span>
+      <span class="stepper">
+        <button data-act="tsbump" data-dir="-1">−</button>
+        <span class="val" id="tsVal">30с</span>
+        <button data-act="tsbump" data-dir="1">+</button>
+      </span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Помпы по устройствам</h2>
+    <div class="pumpgrid" id="pumpGrid"></div>
+    <div class="note" style="margin:8px 0 0">🏠 — главная плата (по одной помпе), 📱1..3 — узлы (все помпы узла сразу, по ESP-NOW). Кнопка уйдёт плате в /cmd и сработает при пробуждении.</div>
+  </div>
+</div>
+
+<div id="secSys" class="section">
+  <div class="card">
+    <h2>⚙️ Система</h2>
+    <div class="row">
+      <span class="lbl">Режим</span>
+      <span class="seg" id="sysMode"></span>
+    </div>
+    <div class="row">
+      <span class="lbl">Отладка<small>ВКЛ — плата не спит, кнопки срабатывают за ~1 мин</small></span>
+      <span class="seg" id="sysDbg"></span>
+    </div>
+    <div class="row">
+      <span class="lbl">Сон<small>интервал пробуждения, мин</small></span>
+      <span class="stepper">
+        <button data-act="slbump" data-dir="-1">−</button>
+        <span class="val" id="slVal">60</span>
+        <button data-act="slbump" data-dir="1">+</button>
+      </span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>📡 Состояние платы</h2>
+    <div id="statusBox"><div class="note" style="margin:0">Нет данных — плата ещё не соединялась.</div></div>
+  </div>
+  <div class="card">
+    <h2>Аккаунт</h2>
+    <div class="note" style="margin:0 0 10px" id="userLine">…</div>
+    <button class="wbtn" id="btnLogout" style="width:100%">Выйти</button>
+  </div>
+</div>
+
+<div id="savebar">
+  <button id="btnDiscard">Отмена</button>
+  <button id="btnSave">💾 Сохранить</button>
+</div>
+
+<div class="tabs">
+  <button data-act="tab" data-t="dev" id="tabDev"><span class="ic">🌱</span>Поливки</button>
+  <button data-act="tab" data-t="water" id="tabWater"><span class="ic">💧</span>Полив</button>
+  <button data-act="tab" data-t="sys" id="tabSys"><span class="ic">⚙️</span>Система</button>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ================= КОНФИГ FIREBASE — ЗАМЕНИ НА СВОЙ ПРОЕКТ =================
+// Консоль Firebase → Настройки проекта → Общие → приложения Web / ключи API
+var FB_CONFIG = {
+  apiKey: "AIzaSyBAECSBK3sI6TueMwCD65eIvWW7BXaV_ps",
+  authDomain: "waterplan-fef5d.firebaseapp.com",
+  databaseURL: "https://waterplan-fef5d-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "waterplan-fef5d",
+  storageBucket: "waterplan-fef5d.firebasestorage.app",
+  messagingSenderId: "909672899645",
+  appId: "1:909672899645:web:0dd7bcce8dc10ef2a93654"
+};
+// ===========================================================================
+
+var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+firebase.initializeApp(FB_CONFIG);
+var auth = firebase.auth();
+var db = firebase.database();
+
+// ---------- состояние ----------
+var LIMITS = { p:[1,3,1], s:[1,2,1], v:[0,100,5], t:[1,60,5], w:[0,23,1], e:[0,23,1], h:[0,72,1] };
+var DEF_SLOT = { p:1, s:1, v:40, t:30, w:8, e:23, h:0, m:1 };
+function defState(){
+  return { slots:[ JSON.parse(JSON.stringify(DEF_SLOT)), JSON.parse(JSON.stringify(DEF_SLOT)),
+                   JSON.parse(JSON.stringify(DEF_SLOT)), JSON.parse(JSON.stringify(DEF_SLOT)) ],
+           ts:30, sl:60, dbg:false };
+}
+var S = defState();        // зеркало настроек (то, что показываем и правим)
+var RVer = 0;              // version в Firebase
+var appliedVer = -1;       // appliedVersion из /status
+var dirty = false;         // есть локальные правки, не ушедшие в БД
+var P = { pre:null };      // снимок до первой правки (для «Отмены»)
+
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+// ---------- утилиты ----------
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 1800);
+}
+function haptic(){
+  if (tg && tg.HapticFeedback) { try{ tg.HapticFeedback.impactOccurred("light"); }catch(e){} }
+}
+function clampL(f, val){
+  var L = LIMITS[f];
+  if (!L) return val;
+  return Math.max(L[0], Math.min(L[1], val));
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+
+// ---------- сериализация состояния в токены (формат прошивки) ----------
+function tokensFromState(){
+  var arr = [];
+  arr.push("ts=" + S.ts);
+  arr.push("sl=" + S.sl);
+  arr.push("g=" + (S.dbg ? 1 : 0));
+  arr.push("m=" + (S.slots[0].m ? 1 : 0));          // режим главной платы
+  for (var slot = 0; slot < 4; slot++){
+    var d = S.slots[slot];
+    arr.push(slot + "p=" + d.p);
+    arr.push(slot + "s=" + d.s);
+    arr.push(slot + "v=" + d.v);
+    arr.push(slot + "t=" + d.t);
+    arr.push(slot + "w=" + d.w);
+    arr.push(slot + "e=" + d.e);
+    arr.push(slot + "h=" + d.h);
+    if (slot > 0) arr.push(slot + "m=" + (d.m ? 1 : 0));
+  }
+  return arr;
+}
+// применить токены из БД к состоянию (при первой загрузке / отмене)
+function applyTokens(st, arr){
+  for (var i = 0; i < arr.length; i++){
+    var tok = String(arr[i]);
+    var eq = tok.indexOf("=");
+    if (eq <= 0) continue;
+    var key = tok.substring(0, eq);
+    var val = parseInt(tok.substring(eq + 1), 10);
+    if (key === "ts") st.ts = clampL("t", val);
+    else if (key === "sl") st.sl = Math.max(1, Math.min(1440, val));
+    else if (key === "m") st.slots[0].m = (val !== 0) ? 1 : 0;
+    else if (key === "g") st.dbg = (val !== 0);
+    else if (key.length === 2 && key[0] >= "0" && key[0] <= "3"){
+      var slot = parseInt(key[0], 10), f = key[1];
+      if (f === "m") st.slots[slot].m = (val !== 0) ? 1 : 0;
+      else if (LIMITS[f]) st.slots[slot][f] = clampL(f, val);
+    }
+  }
+}
+
+// ---------- запись в Firebase ----------
+function markDirty(){
+  dirty = true;
+  updateSavebar(); updateBadge();
+}
+function saveRemote(){
+  if (!dirty) { toast("Изменений нет"); return; }
+  var ver = (RVer || 0) + 1;
+  db.ref("config").set({ tokens: tokensFromState(), version: ver })
+    .then(function(){
+      dirty = false; RVer = ver;
+      P.pre = null;
+      updateSavebar(); updateBadge(); render();
+      haptic();
+      toast("💾 Сохранено (v" + ver + "), ждём плату");
+    })
+    .catch(function(e){ toast("Ошибка записи: " + e.message); });
+}
+function discard(){
+  if (!P.pre) return;
+  S = P.pre; P.pre = null;
+  dirty = false;
+  updateSavebar(); updateBadge(); render();
+  toast("Изменения отменены");
+}
+function sendCmd(mask, msg){
+  db.ref("cmd").set({ mask: mask, sec: S.ts, t: Date.now() })
+    .then(function(){ haptic(); toast(msg); })
+    .catch(function(e){ toast("Ошибка: " + e.message); });
+}
+
+function updateSavebar(){
+  var bar = document.getElementById("savebar");
+  bar.className = dirty ? "show" : "";
+  document.body.className = dirty ? "haspending" : "";
+  document.getElementById("btnSave").textContent = dirty ? "💾 Сохранить" : "💾 Сохранить";
+}
+function updateBadge(){
+  var b = document.getElementById("syncBadge");
+  if (dirty){
+    b.className = "badge wait";
+    b.textContent = "✏️ не сохранено";
+    return;
+  }
+  if (appliedVer === RVer && RVer > 0){
+    b.className = "badge ok";
+    b.textContent = "✅ применено (v" + RVer + ")";
+  } else {
+    b.className = "badge wait";
+    b.textContent = "⏳ ждёт плату (v" + RVer + ")";
+  }
+}
+
+// ---------- правки ----------
+function setField(slot, f, val){
+  val = clampL(f, val);
+  S.slots[slot][f] = val;
+  if (slot === 0 && f === "t") S.ts = val;
+  // аппаратное ограничение: при 2+ помпах GPIO4 занят помпой, датчик остаётся 1
+  if (f === "p" && val >= 2 && S.slots[slot].s === 2) S.slots[slot].s = 1;
+  if (!P.pre) P.pre = clone(S);
+  markDirty(); render();
+}
+function setMode(slot, v){
+  if (S.slots[slot].m === v) return;
+  S.slots[slot].m = v;
+  if (!P.pre) P.pre = clone(S);
+  markDirty(); render();
+}
+
+// ---------- рендер ----------
+var curTab = "dev", curSlot = 0;
+var DEV_NAMES = ["🏠 Главная", "📱 Узел 1", "📱 Узел 2", "📱 Узел 3"];
+
+function renderChips(){
+  var h = "";
+  for (var i = 0; i < 4; i++){
+    h += '<button class="chip' + (i === curSlot ? " on" : "") + '" data-act="slot" data-n="' + i + '">' + DEV_NAMES[i] + "</button>";
+  }
+  document.getElementById("devChips").innerHTML = h;
+}
+function stepperHtml(f, val, unit){
+  return '<span class="stepper">' +
+    '<button data-act="bump" data-f="' + f + '" data-dir="-1">−</button>' +
+    '<span class="val">' + val + (unit || "") + "</span>" +
+    '<button data-act="bump" data-f="' + f + '" data-dir="1">+</button></span>';
+}
+function renderDevFields(){
+  var d = S.slots[curSlot];
+  var h = "";
+  h += '<h2>' + DEV_NAMES[curSlot] + " — настройки</h2>";
+  h += '<div class="row"><span class="lbl">Помпы</span>' + stepperHtml("p", d.p) + "</div>";
+  h += '<div class="row"><span class="lbl">Датчики влажности</span>' + stepperHtml("s", d.s) + "</div>";
+  h += '<div class="row"><span class="lbl">Порог полива<small>авто ниже этого %</small></span>' +
+       '<span style="display:flex;align-items:center;gap:8px"><input type="range" min="0" max="100" step="5" value="' + d.v + '" data-act="vslide">' +
+       '<span class="val" style="min-width:44px">' + d.v + "%</span></span></div>";
+  h += '<div class="row"><span class="lbl">Время полива</span>' + stepperHtml("t", d.t, "с") + "</div>";
+  h += '<div class="row"><span class="lbl">Окно с часа</span>' + stepperHtml("w", d.w) + "</div>";
+  h += '<div class="row"><span class="lbl">Окно до часа</span>' + stepperHtml("e", d.e) + "</div>";
+  h += '<div class="row"><span class="lbl">Everyh<small>' + (d.h > 0 ? "каждые " + d.h + " ч" : "выключено") + "</small></span>" + stepperHtml("h", d.h) + "</div>";
+  h += '<div class="row"><span class="lbl">Режим</span><span class="seg">' +
+       '<button class="' + (d.m ? "on" : "") + '" data-act="mode" data-v="1">АВТО</button>' +
+       '<button class="' + (!d.m ? "on" : "") + '" data-act="mode" data-v="0">РУЧН</button></span></div>';
+  if (curSlot > 0) h += '<div class="note" style="margin:10px 0 0">Изменения уйдут узлу по ESP-NOW при пробуждении главной платы.</div>';
+  document.getElementById("devFields").innerHTML = h;
+}
+function renderWater(){
+  document.getElementById("tsVal").textContent = S.ts + "с";
+  var h = "";
+  for (var n = 0; n < 4; n++){
+    var maxP = S.slots[n].p;
+    h += '<div class="pumprow"><span class="plbl">' + DEV_NAMES[n] + "</span>";
+    for (var k = 1; k <= 3; k++){
+      h += '<button class="wbtn" data-act="pump" data-n="' + n + '" data-k="' + k + '"' +
+           (k <= maxP ? "" : " disabled") + ">P" + k + "</button>";
+    }
+    h += "</div>";
+  }
+  document.getElementById("pumpGrid").innerHTML = h;
+}
+function renderSys(){
+  var m = S.slots[0].m;
+  document.getElementById("sysMode").innerHTML =
+    '<button class="' + (m ? "on" : "") + '" data-act="sysmode" data-v="1">АВТО</button>' +
+    '<button class="' + (!m ? "on" : "") + '" data-act="sysmode" data-v="0">РУЧН</button>';
+  document.getElementById("sysDbg").innerHTML =
+    '<button class="' + (S.dbg ? "on" : "") + '" data-act="dbg" data-v="1">ВКЛ</button>' +
+    '<button class="' + (!S.dbg ? "on" : "") + '" data-act="dbg" data-v="0">выкл</button>';
+  document.getElementById("slVal").textContent = S.sl;
+}
+function renderTabs(){
+  document.getElementById("tabDev").className = curTab === "dev" ? "on" : "";
+  document.getElementById("tabWater").className = curTab === "water" ? "on" : "";
+  document.getElementById("tabSys").className = curTab === "sys" ? "on" : "";
+  document.getElementById("secDev").className = "section" + (curTab === "dev" ? " on" : "");
+  document.getElementById("secWater").className = "section" + (curTab === "water" ? " on" : "");
+  document.getElementById("secSys").className = "section" + (curTab === "sys" ? " on" : "");
+}
+function render(){
+  renderTabs();
+  if (curTab === "dev"){ renderChips(); renderDevFields(); }
+  else if (curTab === "water") renderWater();
+  else renderSys();
+}
+
+// ---------- статус из /status ----------
+var lastStatus = null;
+function fmtTime(ms){
+  if (!ms) return "—";
+  var d = new Date(ms);
+  function p(x){ return (x < 10 ? "0" : "") + x; }
+  return p(d.getDate()) + "." + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function renderStatus(){
+  var box = document.getElementById("statusBox");
+  if (!lastStatus){ return; }
+  var st = lastStatus;
+  var h = "";
+  function line(k, v, cls){
+    h += '<div class="st-line"><span class="k">' + k + '</span><span class="v' + (cls ? " " + cls : "") + '">' + v + "</span></div>";
+  }
+  line("На связи", fmtTime(st.lastSeen), st.lastSeen && (Date.now() - st.lastSeen < 3 * 3600 * 1000) ? "ok" : "warn");
+  line("Применила версию", "v" + (st.appliedVersion || 0), (st.appliedVersion === RVer && !dirty) ? "ok" : "warn");
+  if (typeof st.bat === "number") line("Батарея", st.bat + "%", st.bat < 20 ? "bad" : "");
+  if (Array.isArray(st.sens)){
+    var s = [];
+    for (var i = 0; i < st.sens.length; i++) s.push(st.sens[i] + "%");
+    line("Влажность 🏠", s.join(", "));
+  }
+  if (st.nodes){
+    for (var n = 1; n <= 3; n++){
+      var nd = st.nodes[n] || st.nodes[String(n)];
+      if (!nd) continue;
+      if (!nd.seen){ line(DEV_NAMES[n], "не отвечает", "warn"); continue; }
+      var ss = [];
+      if (Array.isArray(nd.sens)) for (var j = 0; j < nd.sens.length; j++) ss.push(nd.sens[j] + "%");
+      line(DEV_NAMES[n], (ss.length ? ss.join(", ") : "—") + (typeof nd.bat === "number" ? " · " + nd.bat + "%" : ""),
+           typeof nd.bat === "number" && nd.bat < 20 ? "bad" : "");
+    }
+  }
+  if (st.errCount > 0) line("Ошибок Firebase", st.errCount + (st.err ? " · " + esc(st.err) : ""), "bad");
+  box.innerHTML = h;
+}
+
+// ---------- события ----------
+document.getElementById("btnSave").addEventListener("click", saveRemote);
+document.getElementById("btnDiscard").addEventListener("click", discard);
+document.getElementById("btnLogin").addEventListener("click", doLogin);
+document.getElementById("btnLogout").addEventListener("click", function(){ auth.signOut(); });
+document.getElementById("inPass").addEventListener("keydown", function(ev){
+  if (ev.key === "Enter") doLogin();
+});
+
+function doLogin(){
+  var em = document.getElementById("inEmail").value.trim();
+  var pw = document.getElementById("inPass").value;
+  var err = document.getElementById("loginErr");
+  err.style.display = "none";
+  if (!em || !pw){ err.textContent = "Введи email и пароль"; err.style.display = ""; return; }
+  auth.signInWithEmailAndPassword(em, pw).catch(function(e){
+    err.textContent = (e.message || String(e)).replace("Firebase: ", "").replace(/\(auth.*\)\.?/, "");
+    err.style.display = "";
+  });
+}
+
+document.body.addEventListener("click", function(ev){
+  var el = ev.target.closest("[data-act]");
+  if (!el) return;
+  var act = el.getAttribute("data-act");
+  if (act === "tab"){ curTab = el.getAttribute("data-t"); render(); }
+  else if (act === "slot"){ curSlot = parseInt(el.getAttribute("data-n"), 10); render(); }
+  else if (act === "bump"){
+    var f = el.getAttribute("data-f");
+    var dir = parseInt(el.getAttribute("data-dir"), 10);
+    setField(curSlot, f, S.slots[curSlot][f] + dir * LIMITS[f][2]);
+  }
+  else if (act === "mode"){ setMode(curSlot, parseInt(el.getAttribute("data-v"), 10)); }
+  else if (act === "tsbump"){
+    var dir2 = parseInt(el.getAttribute("data-dir"), 10);
+    var nv = clampL("t", S.ts + dir2 * 10);
+    S.ts = nv; S.slots[0].t = nv;
+    if (!P.pre) P.pre = clone(S);
+    markDirty(); render();
+  }
+  else if (act === "slbump"){
+    var dir3 = parseInt(el.getAttribute("data-dir"), 10);
+    S.sl = Math.max(1, Math.min(1440, S.sl + dir3 * 15));
+    if (!P.pre) P.pre = clone(S);
+    markDirty(); render();
+  }
+  // Действия полива: уходят в /cmd СРАЗУ (настройки можно не сохранять)
+  else if (act === "wa"){
+    var mask = 0x07;                                   // узлы 1..3
+    for (var k = 0; k < S.slots[0].p; k++) mask |= (16 << k);  // помпы главной
+    sendCmd(mask, "💧 Полив " + S.ts + "с — отправлено");
+  }
+  else if (act === "wo"){ sendCmd(8, "⏹ Стоп — отправлено"); }
+  else if (act === "pump"){
+    var n = parseInt(el.getAttribute("data-n"), 10);
+    var k2 = parseInt(el.getAttribute("data-k"), 10);
+    var m2 = (n === 0) ? (16 << (k2 - 1)) : (1 << (n - 1));
+    sendCmd(m2, (n === 0 ? "P" : "Узел " + n + " P1-" + S.slots[n].p) + " — отправлено (" + S.ts + "с)");
+  }
+  else if (act === "sysmode"){
+    var v1 = parseInt(el.getAttribute("data-v"), 10);
+    setMode(0, v1);
+  }
+  else if (act === "dbg"){
+    var v2 = parseInt(el.getAttribute("data-v"), 10) ? 1 : 0;
+    if (!!S.dbg === !!v2) return;
+    S.dbg = !!v2;
+    if (!P.pre) P.pre = clone(S);
+    markDirty(); render();
+    toast(v2 ? "Отладка ВКЛ: плата не спит" : "Отладка выкл — уйдёт после «Сохранить»");
+  }
+});
+document.body.addEventListener("input", function(ev){
+  var el = ev.target.closest("[data-act='vslide']");
+  if (!el) return;
+  var v = parseInt(el.value, 10);
+  S.slots[curSlot].v = v;                    // показ — сразу, в БД — на change
+  el.nextElementSibling.textContent = v + "%";
+});
+document.body.addEventListener("change", function(ev){
+  var el = ev.target.closest("[data-act='vslide']");
+  if (!el) return;
+  var v = parseInt(el.value, 10);
+  S.slots[curSlot].v = v;
+  if (!P.pre) P.pre = clone(S);
+  markDirty();
+});
+
+// ---------- Firebase: слушатели ----------
+var listenersOn = false;
+function startListeners(){
+  if (listenersOn) return;
+  listenersOn = true;
+  db.ref("config").on("value", function(snap){
+    var c = snap.val();
+    if (!c){
+      // БД пуста — записываем дефолты, чтобы у платы появилась первая версия
+      RVer = 0;
+      db.ref("config").set({ tokens: tokensFromState(), version: 1 })
+        .then(function(){ RVer = 1; updateBadge(); })
+        .catch(function(){});
+      return;
+    }
+    RVer = c.version || 0;
+    if (!dirty && Array.isArray(c.tokens)){
+      var ns = defState();
+      applyTokens(ns, c.tokens);
+      S = ns; P.pre = null; dirty = false;
+      updateSavebar(); render();
+    }
+    updateBadge();
+  });
+  db.ref("status").on("value", function(snap){
+    lastStatus = snap.val();
+    if (lastStatus) appliedVer = lastStatus.appliedVersion || 0;
+    renderStatus(); updateBadge();
+  });
+}
+
+auth.onAuthStateChanged(function(user){
+  var ls = document.getElementById("loginScreen");
+  if (user){
+    ls.className = "hide";
+    document.getElementById("userLine").textContent = "Вошёл: " + (user.email || user.uid);
+    startListeners();
+  } else {
+    ls.className = "";
+    document.getElementById("userLine").textContent = "…";
+  }
+});
+
+// ---------- инициализация ----------
+if (tg){
+  try{ tg.ready(); tg.expand(); }catch(e){}
+  if (tg.setHeaderColor) { try{ tg.setHeaderColor("#141414"); }catch(e){} }
+  if (tg.setBackgroundColor) { try{ tg.setBackgroundColor("#141414"); }catch(e){} }
+}
+if ("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+updateSavebar(); updateBadge(); render();
+</script>
+</body>
+</html>
